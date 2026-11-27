@@ -1,24 +1,40 @@
 # Sabah Bülteni
 
-Kişisel izleme listesi ve kaynak bağlantılı son 24 saat haber arşivi.
+Her sabah takip listesindeki kişi/şirket/ülke/konular için son 24 saatin haberlerini araştırıp ismail.kirkil@katmerciler.com.tr adresine Türkçe bülten gönderir. **Bilgisayar, Codex veya ChatGPT gerekmez**: her şey GitHub Actions üzerinde çalışır.
 
-## Kullanım
-Dashboard: http://localhost:5173/. Listeye eklenen ve kaldırılan kayıtlar kalıcı veritabanında saklanır. Şimdi tara, Google Haberler başlıklarını toplar; kaynak tarihi ve erişim uyarıları birlikte arşivlenir. Manuel tarama editoryal doğrulama içermez.
+## Nasıl çalışır
+- Araştırma: Anthropic API (web search) + Google Haberler RSS. Finans tablosu: Coinbase/Yahoo.
+- Gönderim: Gmail SMTP (uygulama şifresi). OAuth/refresh token yok, süresi dolan bir şey yok.
+- Zamanlama: her gün 09:00, 10:00 ve 12:00 (Türkiye). Bugünün bülteni `archive/YYYY-MM-DD.json` içinde `sent` ise sonraki denemeler hiçbir şey yapmadan çıkar. İlk deneme başarısız olursa sonraki deneme devralır.
+- Bir takip kaydı araştırılamazsa bülten yine gider, e-postada uyarı satırı görünür. Yalnızca hiçbir grup tamamlanamazsa gönderilmez.
+- Kaynak saati/alıntısı sayfada doğrulanamayan haberler elenmez, "otomatik doğrulanamadı" etiketiyle işaretlenir.
+- Son denemede de hata olursa gönderen hesaptan sana "Sabah Bülteni HATA" e-postası gelir. GitHub'ın kendi hata e-postası da gelir (hesabında Actions bildirimleri açık olsun).
 
-## Sabah görevi
-Her gün Europe/Istanbul 09:00'da başlayan Codex görevi ETKİN. Gönderen goodmorningnewsss@gmail.com, alıcı ismail.kirkil@katmerciler.com.tr. Gmail profil adresi doğrulandı ve bağlantı testi SENT teyidi aldı. Bu teyit alıcı sunucusunda teslim edildiği anlamına gelmez. Bilgisayar ve Codex açık olmalıdır. Araştırma süresi nedeniyle gönderim 09:00'dan sonra gerçekleşebilir.
+## Kurulum (bir kez)
+1. Özel bir GitHub deposu oluştur, bu klasörün içeriğini `main` dalına yükle. Kodda depo adı `IKIRKIL/news` olarak geçen yer yalnızca `site/index.html` düzenleyicisidir; farklı ad kullanırsan orayı güncelle.
+2. **Gmail uygulama şifresi:** goodmorningnewsss@gmail.com → Google Hesabı → Güvenlik → 2 Adımlı Doğrulama'yı aç → Uygulama şifreleri → 16 haneli şifre üret.
+3. Repository → Settings → Secrets and variables → Actions → **Secrets**: `ANTHROPIC_API_KEY`, `GMAIL_APP_PASSWORD`. (İsteğe bağlı **Variables**: `ANTHROPIC_MODEL`; boşsa `claude-sonnet-5-5`.) Anthropic hesabında harcama limiti belirle.
+4. Settings → Actions → General → Workflow permissions: **Read and write permissions**.
+5. Actions → **Sabah Bulteni** → Run workflow:
+   1. `mail-test`: yalnızca e-posta bağlantısını dener, API ücreti yok.
+   2. `preview`: araştırır, göndermez; çıktıdaki `bulletin.html` artifact'ını incele.
+   3. `send`: gerçek gönderim. Ardından `archive/` kaydını ve gelen kutusunu kontrol et.
+6. Hepsi iyiyse zamanlama kendiliğinden çalışır; başka bir şey açmak gerekmez.
 
-Görev güncel listeyi scripts/bulletin-client.mjs read ile okur, kaynakları araştırır, Türkçe bülteni scripts/bulletin-client.mjs save ile arşivler ve Gmail bağlantısıyla gönderir. Yerel istemcinin okuma, kayıt ve kayıt sonrası doğrulaması test edildi. Tarih tabanlı bülten kimliği ve Gmail gönderilmiş ileti kontrolü mükerrer gönderimi önlemeye yöneliktir. İlk zamanlanmış çalışmanın tamamlanması henüz gözlenmedi.
+## Bir şey ters giderse
+| Belirti | Neden / çözüm |
+|---|---|
+| `Anthropic API 401/403` | API anahtarı yanlış veya kredi bitti |
+| `Anthropic API 400 … model` | `ANTHROPIC_MODEL` değişkenine hesabındaki geçerli bir model kimliği yaz |
+| `Invalid login` / `535` | Uygulama şifresi yanlış; 2 Adımlı Doğrulama açık mı, şifre boşluksuz mu |
+| `git push` hatası | Workflow permissions "Read and write" olmalı |
+| Bülten hiç gelmedi, hata da yok | Actions sekmesinde workflow'un etkin olduğunu kontrol et. GitHub, 60 gün aktivite yoksa zamanlanmış workflow'u kapatır; başarılı her gönderim `archive/` commit'i atarak bunu önler |
+| Aynı gün tekrar göndermek istiyorum | `archive/BUGÜN.json` dosyasını sil veya `node scripts/run.mjs --force` |
 
-## Yayımlama
+Zamanlanmış çalışmalar GitHub yoğunluğunda gecikebilir; 09:00 kesin teslim saati değildir.
 
-## Yerel arşiv dayanıklılığı (25 Kasım 2026)
+## Takip listesi
+`config/watchlist.json` her çalışmada okunur. `site/index.html` düzenleme ekranıdır (indirip tarayıcıda aç). GitHub'a kaydetmek için yalnızca bu depoda `Contents: Read and write` yetkili fine-grained token kullan; token'ı depoya yazma. GitHub Pages yalnızca `site/` için kullanılabilir; `config/` ve `archive/` yayımlanmamalıdır.
 
-`node scripts/bulletin-client.mjs read` önce `http://127.0.0.1:5173` API'sini kullanır. Bağlantı hatasında mevcut dashboard SQLite veritabanına geçer; yeni/boş veritabanı veya varsayılan liste oluşturmaz. `--local` doğrudan aynı kalıcı kaydı kullanır. Birden fazla uygun veritabanı bulunursa seçim yapmadan hata verir.
-
-`node scripts/bulletin-client.mjs save <JSON>` aynı yedek yolu destekler. Şema ve son 24 saat kontrolleri korunur; işlem içinde kayıt, aynı kimlikte güncelleme ve bağımsız yeniden okuma yapılır. `saved:true`, `verified:true`, `storage:dashboard-sqlite` başarılı yerel arşiv kaydıdır. Bu sonuç sitenin internette yayımlandığı anlamına gelmez. Eski outputs dosyaları otomatik içe aktarılmaz ve e-posta yeniden gönderilmez.
-
-Doğrulama: `node --test scripts/local-dashboard.test.mjs`. Test ayrı geçici veritabanında çalışır, kullanıcı arşivine örnek bülten eklemez.
-
-Çalışma oturumunun dosya yazma ve ağ erişimi gerekir. Oturum kapsamlı izin sonraki zamanlanmış çalışmada garanti değildir; istemci bu izinleri değiştirmez. `EACCES` erişim kısıtı, `ECONNREFUSED`/`ETIMEDOUT` bağlantı sorunudur. Geliştirme sunucusu ve istemci IPv4 loopback adresine sabitlenmiştir; sunucu için port değişimine izin verilmez.
-Özel site henüz canlı değil; önceki yayımlama proje sürüm klasöründeki ortam yazma engeline takıldı. Çalışan sistem yerel dashboard ve Codex Gmail bağlantısından oluşur. WebMCP araçları ayrıca mevcut ancak bu ortamda doğrulanmadı; etkin sabah görevi bu araçlara bağımlı değildir.
+## Testler
+Node 22+: `npm ci && npm test`, `npm run check`. Yerel önizleme: `ANTHROPIC_API_KEY=... npm run preview`.
